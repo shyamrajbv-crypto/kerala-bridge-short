@@ -53,7 +53,7 @@ rajan = CharacterSpec(
 )
 drummer_a = CharacterSpec(
     "DrummerA",
-    style="plain",
+    style="swept",
     skin="#b26f48",
     body="#faf5ea",
     clothes="#8f2535",
@@ -65,11 +65,12 @@ drummer_a = CharacterSpec(
 )
 drummer_b = CharacterSpec(
     "DrummerB",
-    style="curl",
+    style="knit",
     skin="#a4643f",
     body="#faf5ea",
     clothes="#1d7a4c",
     hair="#1b1318",
+    hat="#d97724",
     cheek="#c76058",
     ratio=1.06,
     band=(1.02, 1.10),
@@ -298,12 +299,12 @@ def bridge_state(t, x):
     # Right side releases sharply downward while left side stays loosely hinged
     release = min(1.0, (u**0.75) * 1.25)
     drop_raw = 0.5 * 5.8 * dt * dt * release
-    # Soft cushion bob on hitting river surface (y = -0.25)
-    y_hit = -0.25
+    # Soft cushion bob on hitting river surface (y = -0.55 underwater deck)
+    y_hit = -0.55
     target = DECK_Y - 0.32 * arch - drop_raw
     if target < y_hit:
         over = y_hit - target
-        target = y_hit + 0.16 * sin(min(over, 2.5) * 3.2) * np.exp(-max(0.0, t - T_SPLASH) * 0.7)
+        target = y_hit + 0.14 * sin(min(over, 2.5) * 3.2) * np.exp(-max(0.0, t - T_SPLASH) * 0.7)
     slope = -0.05 * release * min(1.0, dt)
     return float(target), float(slope)
 
@@ -313,7 +314,6 @@ def cable_point(t, side_z, u):
     x = lerp(-PYLON_X, PYLON_X, u)
     base_y = DECK_Y + 0.7 + 6.9 * ((2.0 * u - 1.0) ** 2)
     if t < T_CRACK:
-        _, _ = bridge_state(t, x)
         grow = 0.25 + 0.7 * ease(0.0, T_CRACK, t)
         sway_z = 0.26 * grow * sin(2.0 * pi * 2.0 * t) * sin(pi * u) * side_z
         bounce_y = 0.35 * grow * sin(2.0 * pi * 2.0 * t) * sin(pi * u)
@@ -321,18 +321,16 @@ def cable_point(t, side_z, u):
 
     dt = t - T_CRACK
     if side_z > 0:
-        # FRONT cable snaps at u = 1.0 (right pylon anchor) and WHIPS SKY-HIGH!
-        whip = ease(0.0, 0.95, dt)
-        # Curl from the broken right end upward and leftward in an elastic whip arc
-        recoil = sin(min(dt * 3.4, pi * 2.5)) * np.exp(-dt * 0.55)
-        free_u = u**1.4
-        wx = x - whip * 11.2 * free_u
-        wy = base_y + whip * (9.5 * (u**1.3) * max(0.25, 1.0 - 0.55 * ease(1.5, 4.5, dt))) + recoil * 3.8 * free_u
-        # After sky-high lash, droop gracefully toward water
+        # FRONT cable snaps at u = 1.0 (right pylon anchor) and WHIPS in a dramatic high arc right in frame!
+        whip = ease(0.0, 1.05, dt)
+        recoil = sin(min(dt * 3.2, pi * 2.2)) * np.exp(-dt * 0.45)
+        free_u = u**1.35
+        wx = x - whip * 6.8 * free_u
+        wy = base_y + whip * (5.8 * (u**1.2) * max(0.2, 1.0 - 0.65 * ease(1.6, 4.5, dt))) + recoil * 2.8 * free_u
         if dt > 2.2:
-            droop = ease(2.2, 4.8, dt)
-            wy = lerp(wy, 0.6 + 6.5 * (1.0 - u) ** 1.4, droop)
-        wz = side_z * (DECK_HALF_Z + 0.32) + whip * 1.9 * free_u * sin(dt * 3.2)
+            droop = ease(2.2, 4.6, dt)
+            wy = lerp(wy, -0.35 + 5.4 * (1.0 - u) ** 2.2, droop)
+        wz = side_z * (DECK_HALF_Z + 0.32) + whip * 1.1 * free_u * sin(dt * 3.0) - (ease(2.2, 4.6, dt) * 1.4 * free_u if dt > 2.2 else 0.0)
         return V(wx, wy, wz)
     else:
         # Back cable sags dramatically downward after shock load
@@ -372,21 +370,21 @@ def animate(m, t):
     for side_z in (-1, 1):
         pts = [cable_point(t, side_z, i / n_seg) for i in range(n_seg + 1)]
         for i in range(n_seg):
-            m.rod(pts[i], pts[i + 1], 0.088, 44, 0.2, 8)
+            m.rod(pts[i], pts[i + 1], 0.115, 44, 0.2, 8)
             if i % 2 == 0 and 1 <= i <= n_seg - 1:
                 u = i / n_seg
                 px = lerp(-PYLON_X, PYLON_X, u)
                 py, _ = bridge_state(t, px)
-                if side_z < 0 or t < T_CRACK + 0.2:
+                if (side_z < 0 and t < T_SPLASH - 0.2) or t < T_CRACK + 0.15:
                     m.rod(pts[i], V(px, py, side_z * DECK_HALF_Z), 0.032, 44, 0.0, 6)
-        # Hanging brass lanterns swinging violently during resonance
-        swing_ang = (0.18 + 0.55 * ease(0.0, T_CRACK, t)) * sin(2.0 * pi * 2.0 * t + side_z * 0.3)
-        for li in (5, 11, 17):
-            u = li / n_seg
-            anchor = pts[li]
-            lpos = anchor + V(0.55 * sin(swing_ang), -1.15 * cos(swing_ang), 0.25 * side_z * sin(swing_ang))
-            m.rod(anchor, lpos + up * 0.35, 0.025, 35, 0, 5)
-            lantern(m, lpos)
+        # Hanging brass lanterns swinging violently during resonance (hide dangling underwater clutter post-splash)
+        if t < T_SPLASH - 0.1:
+            swing_ang = (0.18 + 0.55 * ease(0.0, T_CRACK, t)) * sin(2.0 * pi * 2.0 * t + side_z * 0.3)
+            for li in (5, 11, 17):
+                anchor = pts[li]
+                lpos = anchor + V(0.55 * sin(swing_ang), -1.15 * cos(swing_ang), 0.25 * side_z * sin(swing_ang))
+                m.rod(anchor, lpos + up * 0.35, 0.025, 35, 0, 5)
+                lantern(m, lpos)
 
     # 3. Flying wooden splinters at the snapped anchor ("Crack!")
     if T_CRACK <= t < T_CRACK + 3.2:
@@ -409,12 +407,13 @@ def animate(m, t):
         stride_t = T_CRACK + 0.5
 
     def actor_pos(x_offset, z_offset):
-        x = x_offset + 0.48 * stride_t * 0.0  # Keep squad centered dramatically on mid-span during test shot
+        x = x_offset
         y, _ = bridge_state(t, x)
         if t >= T_SPLASH - 0.15:
-            # Pop up chest-deep in emerald water bobbing gently!
-            bob = 0.14 * sin((t - T_SPLASH) * 3.6 + x_offset)
-            y = -0.58 + bob
+            # Submerged waist-deep in emerald river (y=-1.45 hides legs naturally underwater!)
+            sub = ease(T_SPLASH - 0.15, T_SPLASH + 0.35, t)
+            bob = 0.09 * sin((t - T_SPLASH) * 3.6 + x_offset)
+            y = lerp(y, -1.42 + bob, sub)
         return V(x, y, z_offset)
 
     # Rajan leads center-front!
@@ -422,19 +421,16 @@ def animate(m, t):
     rajan_shout = gesture(t, T_LOUDER - 0.35, T_LOUDER + 0.95)
     rajan_alarm = t >= T_CRACK - 0.1
     rajan_expr = "surprised" if rajan_alarm else "determined" if t >= T_LOUDER - 0.3 else "smile"
-    # Raised arms when yelling "Louder!" or flailing during the fall!
-    if rajan_shout > 0.1 or (T_CRACK <= t < T_SPLASH + 0.3):
-        lift = max(rajan_shout, 1.0 if T_CRACK <= t < T_SPLASH + 0.3 else 0.0)
+    # Properly proportioned raised hands (shoulder height in bean rig is ~o.y + 1.92!)
+    if rajan_shout > 0.1 or (T_CRACK <= t < T_SPLASH + 0.1):
+        lift = max(rajan_shout, 1.0 if T_CRACK <= t < T_SPLASH + 0.1 else 0.0)
         rajan_hands = (
-            rajan_o + V(-0.55, 1.65 + 0.35 * lift, 0.25),
-            rajan_o + V(0.55, 1.65 + 0.35 * lift, 0.25),
+            rajan_o + V(-0.64, 1.95 + 0.55 * lift, 0.32),
+            rajan_o + V(0.64, 1.95 + 0.55 * lift, 0.32),
         )
     else:
-        swing_arm = 0.28 * sin(2 * pi * march_freq * t)
-        rajan_hands = (
-            rajan_o + V(-0.46, 0.85 + swing_arm, 0.25),
-            rajan_o + V(0.46, 0.85 - swing_arm, 0.25),
-        )
+        # Use engine's natural arm length & swing after splash (fixes stretched noodle arm!)
+        rajan_hands = None
 
     # Keep feet airborne/dynamic (plant_id=None) while bridge is oscillating/falling/splashing
     def march_feet(o, freq, phase_off=0.0):
@@ -482,22 +478,22 @@ def animate(m, t):
             expression=expr,
         )
 
-    # 5. Brass chenda festival drums — leap upward on "start leaping" (T_LEAP..T_CRACK) and bob in the river!
-    drum_spots = [(2.15, 0.85), (-0.35, -0.85), (-2.15, 0.90)]
+    # 5. Brass chenda festival drums — leap clearly HIGH on "start leaping" (T_LEAP..T_CRACK) and bob in the river!
+    drum_spots = [(2.15, 0.95), (-0.20, 0.72), (-2.15, 0.95)]
     for j, (dx, dz) in enumerate(drum_spots):
         by, _ = bridge_state(t, dx)
         if t < T_LEAP:
             dy = by + 0.44 + 0.12 * abs(sin(2 * pi * march_freq * t))
             dr = tilt(0.1 * sin(2 * pi * march_freq * t + j))
         elif t < T_CRACK + 0.8:
-            # Drums visibly leap high off the bouncing planks!
-            leap_env = ease(T_LEAP, T_LEAP + 0.35, t)
-            hop = abs(sin(2 * pi * 2.0 * (t - T_LEAP) + j * 0.25))
-            dy = by + 0.48 + leap_env * (1.25 * hop + 0.15)
-            dr = tilt(0.35 * sin(t * 7.0 + j)) @ roll(0.25 * cos(t * 6.0))
+            # Drums visibly leap HIGH above the railing off the bouncing planks!
+            leap_env = ease(T_LEAP, T_LEAP + 0.30, t)
+            hop = abs(sin(2 * pi * 2.0 * (t - T_LEAP) + j * 0.22))
+            dy = by + 0.50 + leap_env * (1.85 * hop + 0.45)
+            dr = tilt(0.42 * sin(t * 7.0 + j)) @ roll(0.28 * cos(t * 6.0))
         elif t < T_SPLASH:
             dt = t - (T_CRACK + 0.8)
-            dy = max(0.32, (DECK_Y + 0.7) - 0.5 * 5.2 * dt * dt + 0.4 * sin(j * 2.1))
+            dy = max(0.32, (DECK_Y + 0.9) - 0.5 * 5.2 * dt * dt + 0.4 * sin(j * 2.1))
             dr = tilt(dt * 2.5 + j) @ roll(dt * 1.9)
         else:
             # Bobbing cheerfully in foaming emerald water right next to Rajan!
@@ -505,8 +501,8 @@ def animate(m, t):
             dr = tilt(0.95 + 0.22 * sin((t - T_SPLASH) * 2.9 + j)) @ rot(j * 0.9 + 0.3 * sin(t))
         chenda_drum(m, V(dx, dy, dz), dr)
 
-    # 6. Stationary right-bank bridge watcher on flush laterite pier (visible on "Crack!", honest 0px planted feet!)
-    obs_o = V(PYLON_X - 0.6, DECK_Y, -0.15)
+    # 6. Stationary right-bank bridge watcher on flush laterite pier (clean sightline, 0px planted feet!)
+    obs_o = V(PYLON_X + 0.25, DECK_Y, -0.55)
     pose(
         m,
         t,
@@ -562,15 +558,15 @@ collapse = Shot(
         # "start leaping" (3.066s) — tilt down slightly to show hopping brass drums clearly
         (3.15, (3.9, 6.1, 8.8), (0.6, 5.5, 0.3), 46, 1.8),
         # "Crack!" (4.573s) — whip right-up toward snapping right pylon anchor
-        (4.57, (5.2, 7.8, 12.6), (11.2, 11.2, 2.2), 44, -2.5),
-        # "snaps sky-high" (5.556s) — chase recoiling broken rope soaring against golden dawn sky
-        (5.75, (4.4, 8.2, 14.5), (5.5, 12.6, 1.5), 50, -1.2),
+        (4.57, (5.8, 7.6, 13.0), (10.6, 10.2, 1.8), 46, -2.0),
+        # "snaps sky-high" (5.556s) — frame the heroic recoiling rope whip cleanly center-screen!
+        (5.75, (5.4, 8.2, 16.2), (7.6, 10.8, 1.6), 52, -1.0),
         # "drop into the emerald river" (7.431 -> 7.927s) — sweep down beside plunging deck
-        (7.55, (5.2, 5.6, 12.8), (0.9, 3.0, 0.2), 48, 1.0),
-        # "splashes down drum-first." (8.450 -> 10.800s) — settle cleanly above river holding Rajan & bobbing drum!
-        (9.20, (4.9, 2.8, 10.2), (1.1, 1.15, 0.3), 46, 0.0),
-        (10.80, (4.6, 2.6, 9.6), (1.1, 1.10, 0.35), 45, 0.0),
-        (11.30, (4.5, 2.55, 9.4), (1.1, 1.08, 0.35), 45, 0.0),
+        (7.55, (5.2, 5.4, 12.6), (0.8, 2.7, 0.2), 48, 1.0),
+        # "splashes down drum-first." (8.450 -> 10.800s) — waist-deep Rajan & bobbing brass drums cleanly framed!
+        (9.20, (4.8, 2.4, 9.6), (0.95, 0.95, 0.35), 46, 0.0),
+        (10.80, (4.5, 2.25, 9.2), (0.95, 0.90, 0.35), 45, 0.0),
+        (11.30, (4.4, 2.2, 9.0), (0.95, 0.88, 0.35), 45, 0.0),
     ],
     light="dawn",
     shadow=((0.0, 3.5, 0.0), 22.0),

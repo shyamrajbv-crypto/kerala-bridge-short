@@ -129,6 +129,13 @@ void paint(inout vec3 col, int k, vec3 P, vec3 n, float nl, float a, float grit)
         col = latStone * (0.42 + 0.64*lit) + 0.04*grit;
     }
 
+    if(k == 43){
+        // Warm splintered Kerala teak wood chunks (replaces default white snow chunks)
+        float grain = 0.5 + 0.5*sin((P.x + P.z)*18.0 + a*5.0);
+        col = mix(vec3(0.28, 0.13, 0.06), vec3(0.62, 0.34, 0.15), grain) * (0.45 + 0.72*lit);
+        col += vec3(0.22, 0.14, 0.05) * pow(1.0 - sat(dot(n, normalize(eye-P))), 2.5);
+    }
+
     if(k == 24){
         // Replace unused snow material (if ever hit on props) with sunlit coconut-husk/mossy cream
         col = mix(vec3(0.46, 0.36, 0.18), vec3(0.68, 0.56, 0.26), lit);
