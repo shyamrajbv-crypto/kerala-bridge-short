@@ -14,6 +14,7 @@ from engine.characters import CharacterSpec, pose
 from engine.core import V, align, ease, eye3, lerp, normals, roll, rot, sat, tilt, unit, up
 from engine.effects import chunks, slab
 from engine.environments import lantern, terrain
+from engine.scene import Scene
 
 AUDIO_START = 35.0
 LENGTH = 10.8  # 324 frames @ 30 fps (35.000s -> 45.800s)
@@ -265,8 +266,8 @@ def world(m):
 
 def chenda_drum(m, center, R):
     """Traditional Kerala brass-hooped cylindrical chenda festival drum."""
-    # Cream tensioned drum body
-    m.shape(center, [0.34, 0.36, 0.36, 0.34], [-0.42, -0.28, 0.28, 0.42], 53, 0.0, R, 16, 1.0)
+    # Cream tensioned drum body with closed drumheads
+    m.shape(center, [0.01, 0.34, 0.36, 0.36, 0.34, 0.01], [-0.42, -0.42, -0.28, 0.28, 0.42, 0.42], 53, 0.0, R, 16, 1.0)
     # Two gleaming brass rim hoops
     for dy in (-0.34, 0.34):
         m.shape(center + R @ V(0, dy, 0), [0.38, 0.39, 0.38], [-0.07, 0.0, 0.07], 48, 0.0, R, 16, 1.0)
