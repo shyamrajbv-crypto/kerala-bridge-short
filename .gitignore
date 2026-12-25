@@ -9,5 +9,5 @@ build/
 dist/
 
 engine-root.txt
-stories/
+# stories/ tracked so GitHub Actions can render stories/kerala-bridge
 output/
